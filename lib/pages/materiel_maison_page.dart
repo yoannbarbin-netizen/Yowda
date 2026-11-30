@@ -100,7 +100,7 @@ class _MaterielMaisonPageState extends State<MaterielMaisonPage> {
               childrenPadding: const EdgeInsets.all(16),
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Matériel : ${_materielUtilise(e)}'),
+                Text('Matériel conseillé : ${_materielConseille(e)}'),
                 const SizedBox(height: 8),
                 Text(e.consigne),
                 const SizedBox(height: 8),
@@ -112,8 +112,15 @@ class _MaterielMaisonPageState extends State<MaterielMaisonPage> {
     );
   }
 
-  String _materielUtilise(ExerciceMaison e) {
-    final ids = [...e.requis, ...e.auChoix].where(_possede.contains);
-    return ids.map(nomMateriel).join(', ');
+  /// UN SEUL matériel conseillé : les requis d'abord, puis le premier choix
+  /// disponible (évite « bidon ou sac ? » quand les deux sont cochés).
+  String _materielConseille(ExerciceMaison e) {
+    for (final id in e.requis) {
+      if (_possede.contains(id)) return nomMateriel(id);
+    }
+    for (final id in e.auChoix) {
+      if (_possede.contains(id)) return nomMateriel(id);
+    }
+    return '-';
   }
 }

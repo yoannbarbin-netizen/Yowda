@@ -28,9 +28,10 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
     required this.stretching,
     required this.success,
     required this.crossfit,
+    required this.sol,
   });
 
-  final Color warmup, gym, home, bodyweight, stretching, success, crossfit;
+  final Color warmup, gym, home, bodyweight, stretching, success, crossfit, sol;
 
   static const dark = CategoryColors(
     warmup: Color(0xFFFFB547),
@@ -40,6 +41,7 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
     stretching: Color(0xFF5BC0FF),
     success: Color(0xFFB8F25B),
     crossfit: Color(0xFFE85D9E),
+    sol: Color(0xFF2DD4BF),
   );
 
   static const light = CategoryColors(
@@ -50,6 +52,7 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
     stretching: Color(0xFF0369A1),
     success: Color(0xFF4D7C0F),
     crossfit: Color(0xFFBE185D),
+    sol: Color(0xFF0F766E),
   );
 
   @override
@@ -61,6 +64,7 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
     Color? stretching,
     Color? success,
     Color? crossfit,
+    Color? sol,
   }) =>
       CategoryColors(
         warmup: warmup ?? this.warmup,
@@ -70,6 +74,7 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
         stretching: stretching ?? this.stretching,
         success: success ?? this.success,
         crossfit: crossfit ?? this.crossfit,
+        sol: sol ?? this.sol,
       );
 
   @override
@@ -83,6 +88,7 @@ class CategoryColors extends ThemeExtension<CategoryColors> {
       stretching: Color.lerp(stretching, other.stretching, t)!,
       success: Color.lerp(success, other.success, t)!,
       crossfit: Color.lerp(crossfit, other.crossfit, t)!,
+      sol: Color.lerp(sol, other.sol, t)!,
     );
   }
 }

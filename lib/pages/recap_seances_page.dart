@@ -113,6 +113,66 @@ class RecapSeancesPageState extends State<RecapSeancesPage> {
     return 'Max ${ex.poidsMax.toStringAsFixed(1)} kg × $repsMax reps';
   }
 
+  /// Affiche le détail des séries d'un exercice.
+  void _montrerSeries(BuildContext context, PerformedExercise ex) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ex.nom),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (ex.series.isEmpty) const Text('Aucune série'),
+              for (final s in ex.series)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    _ligneSerie(ex, s),
+                    style: s.fait
+                        ? const TextStyle(
+                            decoration: TextDecoration.lineThrough)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _ligneSerie(PerformedExercise ex, PerformedSet s) {
+    if (SessionActivePage.isCardioExercice(ex.nom)) {
+      return s.distanceKm != null
+          ? '${formatKm(s.distanceKm!)} km'
+          : '${s.duree.inMinutes} min';
+    }
+    if (SessionActivePage.isAccessoiresExercice(ex.nom)) {
+      return '${s.duree.inSeconds} s × ${s.reps} reps';
+    }
+    if (SessionActivePage.isRepsExercice(ex.nom)) {
+      return '${s.reps} reps';
+    }
+    final estDuree = ex.estDuree ?? SessionActivePage.isDureeExercice(ex.nom);
+    if (estDuree) {
+      if (s.duree.inSeconds > 0) {
+        return SessionActivePage.estEchauffement(ex.nom)
+            ? '${s.duree.inMinutes} min'
+            : '${s.duree.inSeconds} s';
+      }
+      return '${s.reps} reps';
+    }
+    return '${s.poidsKg.toStringAsFixed(1)} kg × ${s.reps} reps';
+  }
+
   Future<void> _supprimer(WorkoutSession session) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -233,6 +293,8 @@ class RecapSeancesPageState extends State<RecapSeancesPage> {
                                           for (final ex in s.exercices)
                                             ListTile(
                                               dense: true,
+                                              onTap: () =>
+                                                  _montrerSeries(context, ex),
                                               leading: Icon(
                                                 ex.fait
                                                     ? Icons.check_circle
