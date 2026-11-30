@@ -6,6 +6,7 @@ import '../data/alerte.dart';
 import '../data/crossfit.dart';
 import '../data/echauffements.dart';
 import '../data/session_hive.dart';
+import '../data/tapis_sol.dart';
 import '../fiches.dart';
 import '../models/session.dart';
 import '../salle_page.dart';
@@ -185,6 +186,10 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
   /// (Clé « nom#echauffement » pour le décompte d'échauffement conseillé.)
   final Map<String, _ChronoSet> _chronos = {};
 
+  /// Transition entre deux échauffements (10 s) et état de fin d'échauffement.
+  String? _transitionVers;
+  bool _echauffementTermine = false;
+
   // Exercices dont l'effort se mesure en durée, pas en poids/répétitions.
   // Recense tous les noms des catégories Échauffement, Étirements et Sans matériel.
   static const Set<String> _dureeExercices = {
@@ -271,6 +276,10 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     "Pédalage inversé",
     "Montée continue",
     "Montée par intervalles",
+    // Climber Step Pro (escalier rotatif)
+    "Escalier continu",
+    "Intervalles d'escalier",
+    "Double pas",
   };
 
   // Exercices de la catégorie Accessoires (salle) : on demande un temps
@@ -397,6 +406,16 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     if (prescription != null) {
       _enregistrerSetImpose(nomExercise, prescription);
       if (mounted) setState(() {});
+      return;
+    }
+
+    // Tapis de sol : répétitions ou durée selon la fiche.
+    if (nomsTapisSolReps.contains(nomExercise)) {
+      await _ajouterSetReps(nomExercise);
+      return;
+    }
+    if (nomsTapisSolTemps.contains(nomExercise)) {
+      await _ajouterSetDuree(nomExercise);
       return;
     }
 
@@ -928,6 +947,7 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
         reps: nouvellesSeries[i].reps,
         duree: nouvellesSeries[i].duree,
         distanceKm: nouvellesSeries[i].distanceKm,
+        fait: nouvellesSeries[i].fait,
       );
     }
     _session.exercices[exerciseIndex] = PerformedExercise(
@@ -954,6 +974,30 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     if (mounted) setState(() {});
   }
 
+  /// Bascule l'état « barré » d'une série et sauvegarde la séance.
+  void _basculerFaitSet(int i, int j) {
+    final ex = _session.exercices[i];
+    final set = ex.series[j];
+    final nouveaux = List<PerformedSet>.from(ex.series);
+    nouveaux[j] = PerformedSet(
+      numero: set.numero,
+      poidsKg: set.poidsKg,
+      reps: set.reps,
+      duree: set.duree,
+      distanceKm: set.distanceKm,
+      fait: !set.fait,
+    );
+    setState(() {
+      _session.exercices[i] = PerformedExercise(
+        nom: ex.nom,
+        series: nouveaux,
+        fait: ex.fait,
+        estDuree: ex.estDuree,
+      );
+    });
+    sessionStorage.sauvegarder(_session);
+  }
+
   // ── Modification d'une série existante ──
 
   Future<void> _modifierSet(int exIndex, int setIndex) async {
@@ -974,8 +1018,17 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
 
   void _remplacerSet(int exIndex, int setIndex, PerformedSet nouveau) {
     final ex = _session.exercices[exIndex];
+    final ancien = ex.series[setIndex];
     final nouvellesSeries = List<PerformedSet>.from(ex.series);
-    nouvellesSeries[setIndex] = nouveau;
+    // L'état « barré » de la série est conservé lors d'une modification.
+    nouvellesSeries[setIndex] = PerformedSet(
+      numero: nouveau.numero,
+      poidsKg: nouveau.poidsKg,
+      reps: nouveau.reps,
+      duree: nouveau.duree,
+      distanceKm: nouveau.distanceKm,
+      fait: ancien.fait,
+    );
     _session.exercices[exIndex] = PerformedExercise(
       nom: ex.nom,
       series: nouvellesSeries,
@@ -1525,16 +1578,75 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
   /// Un tic par seconde : décompte les minuteurs, alerte à zéro
   /// (vibration + signal sonore système, sans regarder l'écran).
   void _tickChronos() {
-    for (final c in _chronos.values) {
+    for (final entree in _chronos.entries.toList()) {
+      final cle = entree.key;
+      final c = entree.value;
       final avant = c.fini;
       c.tic();
       if (!avant && c.fini) {
         alerteFinChrono();
+        if (cle == '__transition__') {
+          // Fin de la transition : on lance le prochain échauffement.
+          final cible = _transitionVers;
+          _transitionVers = null;
+          _chronos.remove('__transition__');
+          if (cible != null) {
+            _chronos['$cible#1'] =
+                _ChronoSet(_dureeChronoEchauffement(cible))..demarrer();
+            _pauseAutresEchauffements('$cible#1');
+          }
+        } else {
+          _avancerEchauffement(cle);
+        }
+      }
+    }
+  }
+
+  /// Enchaîne les échauffements : 10 s de transition entre chaque, puis
+  /// « Préparation aux exercices » à la fin.
+  void _avancerEchauffement(String cle) {
+    final nomTermine = cle.split('#').first;
+    if (exerciceDeLEchauffement(nomTermine) == null) return;
+    for (final e in _session.exercices) {
+      if (exerciceDeLEchauffement(e.nom) == null) continue;
+      final cible = _chronos['${e.nom}#1'];
+      // Un échauffement jamais démarré reste à faire : il est éligible.
+      if (cible == null || !cible.fini) {
+        _transitionVers = e.nom;
+        _chronos['__transition__'] = _ChronoSet(10)..demarrer();
+        return;
+      }
+    }
+    // Plus rien à enchaîner : place aux exercices.
+    _echauffementTermine = true;
+  }
+
+  /// Durée du chrono d'un échauffement (celle de son set, sinon la reco).
+  int _dureeChronoEchauffement(String nom) {
+    final idx = _session.exercices.indexWhere((e) => e.nom == nom);
+    if (idx != -1 && _session.exercices[idx].series.isNotEmpty) {
+      final s = _session.exercices[idx].series.first;
+      if (s.duree > Duration.zero) return s.duree.inSeconds;
+    }
+    final base = exerciceDeLEchauffement(nom);
+    final reco = base == null ? null : echauffementPour(base);
+    return (reco?.minutes ?? 5) * 60;
+  }
+
+  /// Un seul échauffement tourne à la fois (pas de chronos qui se chevauchent).
+  void _pauseAutresEchauffements(String cleActive) {
+    for (final e in _session.exercices) {
+      if (exerciceDeLEchauffement(e.nom) == null) continue;
+      for (final s in e.series) {
+        final cle = '${e.nom}#${s.numero}';
+        if (cle != cleActive) _chronos[cle]?.pause();
       }
     }
   }
 
   /// Démarre automatiquement le minuteur de la dernière série si elle a une durée.
+  /// Pour un échauffement : un seul chrono tourne à la fois et les états de
+  /// séquence (transition / fin) sont réinitialisés.
   void _autoChrono(String nom) {
     final idx = _session.exercices.indexWhere((e) => e.nom == nom);
     if (idx == -1) return;
@@ -1542,8 +1654,14 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     if (series.isEmpty) return;
     final dernier = series.last;
     if (dernier.duree > Duration.zero) {
-      _chronos['$nom#${dernier.numero}'] =
-          _ChronoSet(dernier.duree.inSeconds)..demarrer();
+      final cle = '$nom#${dernier.numero}';
+      _chronos[cle] = _ChronoSet(dernier.duree.inSeconds)..demarrer();
+      if (exerciceDeLEchauffement(nom) != null) {
+        _pauseAutresEchauffements(cle);
+        _echauffementTermine = false;
+        _transitionVers = null;
+        _chronos.remove('__transition__');
+      }
     }
   }
 
@@ -1714,6 +1832,64 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     setState(() {});
   }
 
+  /// Recopie la dernière série de l'exercice (gain de temps) ; si l'exercice
+  /// n'a aucune série, ouvre le dialogue d'ajout classique.
+  void _ajouterSetRapide(int i) {
+    final ex = _session.exercices[i];
+    if (ex.series.isEmpty) {
+      _ajouterSet(ex.nom, estDureeForce: ex.estDuree);
+      return;
+    }
+    final dernier = ex.series.last;
+    final nouveau = PerformedSet(
+      numero: dernier.numero + 1,
+      poidsKg: dernier.poidsKg,
+      reps: dernier.reps,
+      duree: dernier.duree,
+      distanceKm: dernier.distanceKm,
+    );
+    setState(() {
+      _session.exercices[i] = PerformedExercise(
+        nom: ex.nom,
+        series: List.from(ex.series)..add(nouveau),
+        fait: ex.fait,
+        estDuree: ex.estDuree,
+      );
+    });
+    sessionStorage.sauvegarder(_session);
+    _autoChrono(ex.nom);
+  }
+
+  /// Supprime un exercice et toutes ses séries (avec confirmation).
+  Future<void> _supprimerExercice(int i) async {
+    final ex = _session.exercices[i];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Supprimer ${ex.nom} ?'),
+        content: Text(
+            'Ses ${ex.series.length} série(s) seront retirées de la séance.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _session.exercices.removeAt(i);
+        _chronos.removeWhere((k, v) => k.startsWith('${ex.nom}#'));
+      });
+      sessionStorage.sauvegarder(_session);
+    }
+  }
+
   /// Carte d'un échauffement lancé : affichée en priorité avec ses consignes.
   Widget _carteEchauffement(int i) {
     final ex = _session.exercices[i];
@@ -1763,6 +1939,9 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                       _chronos[cle] = _ChronoSet(set.duree.inSeconds)..demarrer());
                 } else {
                   _basculerChrono(_chronos[cle]!);
+                }
+                if (_chronos[cle]!.demarre && !_chronos[cle]!.enPause) {
+                  _pauseAutresEchauffements(cle);
                 }
               }),
             ],
@@ -1891,6 +2070,59 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                 ),
                 const SizedBox(height: 16),
 
+                // Passage au prochain échauffement (10 s de préparation).
+                if (_chronos['__transition__'] != null)
+                  Card(
+                    color: couleurs.tertiaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Sp.md),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.swap_horiz_rounded),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    "Passage au prochain échauffement",
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.bold)),
+                                if (_transitionVers != null)
+                                  Text(
+                                      "Ensuite : ${exerciceDeLEchauffement(_transitionVers!) ?? _transitionVers}",
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium),
+                              ],
+                            ),
+                          ),
+                          Text(
+                              _formatChrono(
+                                  _chronos['__transition__']!.reste),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                // Fin des échauffements : place aux exercices.
+                if (_echauffementTermine)
+                  Card(
+                    color: couleurs.primaryContainer,
+                    child: const ListTile(
+                      leading: Icon(Icons.sports_score_rounded),
+                      title: Text("Échauffement terminé"),
+                      subtitle: Text("Préparation aux exercices 💪"),
+                    ),
+                  ),
+
                 // Échauffements lancés : affichés en priorité, avec consignes.
                 for (int i = 0; i < _session.exercices.length; i++)
                   if (exerciceDeLEchauffement(_session.exercices[i].nom) != null)
@@ -1977,6 +2209,8 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                                               : '${_session.exercices[i].series[j].reps} reps')
                                           : '${_session.exercices[i].series[j].poidsKg.toStringAsFixed(1)} kg × ${_session.exercices[i].series[j].reps} reps',
                                   onEdit: () => _modifierSet(i, j),
+                                  fait: _session.exercices[i].series[j].fait,
+                                  onToggle: () => _basculerFaitSet(i, j),
                                 ),
                                 if (_session.exercices[i].series[j].duree > Duration.zero)
                                   _bandeauChronoSet(i, j),
@@ -1989,7 +2223,19 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                           child: OutlinedButton.icon(
                             icon: const Icon(Icons.add_circle_outline, size: 20),
                             label: const Text('Ajouter un set'),
-                            onPressed: () => _ajouterSet(_session.exercices[i].nom, estDureeForce: _session.exercices[i].estDuree),
+                            onPressed: () => _ajouterSetRapide(i),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                              label: const Text("Supprimer l'exercice"),
+                              style: TextButton.styleFrom(foregroundColor: Colors.red),
+                              onPressed: () => _supprimerExercice(i),
+                            ),
                           ),
                         ),
                       ],

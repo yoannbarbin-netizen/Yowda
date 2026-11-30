@@ -5,6 +5,7 @@ class PerformedSet {
   int reps; // ex: 10
   Duration duree; // durée du set en secondes (ou minutes pour le cardio)
   double? distanceKm; // cardio : distance parcourue en km
+  bool fait; // true quand la série est barrée (faite)
 
   PerformedSet({
     required this.numero,
@@ -12,6 +13,7 @@ class PerformedSet {
     required this.reps,
     required this.duree,
     this.distanceKm,
+    this.fait = false,
   });
 
   /// Sérialisation en JSON pour Hive.
@@ -21,6 +23,7 @@ class PerformedSet {
         'reps': reps,
         'duree_sec': duree.inSeconds,
         'distance_km': distanceKm,
+        'fait': fait,
       };
 
   static PerformedSet fromJson(Map<dynamic, dynamic> json) => PerformedSet(
@@ -29,6 +32,7 @@ class PerformedSet {
         reps: json['reps'] as int? ?? 0,
         duree: Duration(seconds: json['duree_sec'] as int? ?? 0),
         distanceKm: (json['distance_km'] as num?)?.toDouble(),
+        fait: json['fait'] as bool? ?? false,
       );
 }
 

@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../data/alerte.dart';
 import '../data/crossfit.dart';
+import '../data/echauffement.dart';
 import '../data/echauffements.dart';
+import '../data/etirements.dart';
+import '../data/materiel_maison.dart';
+import '../data/sans_materiel.dart';
 import '../data/session_hive.dart';
 import '../data/tapis_sol.dart';
 import '../fiches.dart';
@@ -333,6 +337,10 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
           final nom = widget.preselectionNom;
           if (nom != null && _session.fin == null) {
             WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(nom, estDureeForce: widget.preselectionEstDuree));
+          } else if (_session.fin == null) {
+            // Les échauffements sont prioritaires : le premier (en haut) démarre.
+            WidgetsBinding.instance
+                .addPostFrameCallback((_) => _demarrerEchauffementSuivant());
           }
         } catch (e) {
           debugPrint('session_active: erreur chargement session — $e');
@@ -1402,19 +1410,12 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
   // ── Sélection d'exercice à ajouter ──
 
   Future<void> _choisirExercice() async {
-    final exercices = <String>[];
-    for (final cat in categoriesSalle) {
-      for (final eq in cat.equipements) {
-        exercices.addAll(eq.exercices);
-      }
-    }
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => DraggableScrollableSheet(
-        maxChildSize: 0.7,
-        initialChildSize: 0.5,
+        maxChildSize: 0.85,
+        initialChildSize: 0.6,
         minChildSize: 0.3,
         builder: (_, controller) => Column(
           children: [
@@ -1435,37 +1436,134 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
               child: ListView(
                 controller: controller,
                 children: [
-                  for (final cat in categoriesSalle)
-                    ExpansionTile(
-                      leading: Icon(cat.icone),
-                      title: Text(cat.nom),
-                      subtitle: Text('${cat.equipements.fold<int>(0, (s, e) => s + e.exercices.length)} exercices'),
-                      children: [
-                        for (final eq in cat.equipements)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 16),
-                            child: ExpansionTile(
-                              title: Text(eq.nom),
-                              children: [
-                                for (final ex in eq.exercices)
-                                  ListTile(
-                                    title: Text(ex),
-                                    onTap: () {
-                                      Navigator.pop(ctx);
-                                      WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(ex, estDureeForce: false));
-                                    },
+                  // Salle de sport (catégories > équipements > exercices)
+                  ExpansionTile(
+                    leading: const Icon(Icons.fitness_center_rounded),
+                    title: const Text('Salle de sport'),
+                    subtitle: Text(
+                        '${categoriesSalle.fold<int>(0, (s, c) => s + c.equipements.fold<int>(0, (x, e) => x + e.exercices.length))} exercices'),
+                    children: [
+                      for (final cat in categoriesSalle)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16),
+                          child: ExpansionTile(
+                            title: Text(cat.nom),
+                            children: [
+                              for (final eq in cat.equipements)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 16),
+                                  child: ExpansionTile(
+                                    title: Text(eq.nom),
+                                    children: [
+                                      for (final ex in eq.exercices)
+                                        ListTile(
+                                          title: Text(ex),
+                                          onTap: () {
+                                            Navigator.pop(ctx);
+                                            WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(ex, estDureeForce: false));
+                                          },
+                                        ),
+                                    ],
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
+                  ),
+                  // Sources simples
+                  _sectionSimple(ctx, 'Échauffement', Icons.local_fire_department_rounded,
+                      [for (final e in echauffement) e.nom]),
+                  _sectionSimple(ctx, 'Étirements', Icons.accessibility_new_rounded,
+                      [for (final e in etirements) e.nom]),
+                  _sectionSimple(ctx, 'Sans matériel', Icons.self_improvement_rounded, [
+                    for (final e in cardioExercices) e.nom,
+                    for (final e in streetWorkoutExercices) e.nom,
+                    for (final e in homeWorkoutExercices) e.nom,
+                  ]),
+                  _sectionSimple(ctx, 'Matériel maison', Icons.home_rounded,
+                      [for (final e in exercicesMaison) e.nom]),
+                  // CrossFit (familles > exercices)
+                  ExpansionTile(
+                    leading: const Icon(Icons.sports_gymnastics_rounded),
+                    title: const Text('CrossFit'),
+                    subtitle: Text('${tousExercicesCrossfit.length} exercices'),
+                    children: [
+                      for (final cat in categoriesCrossfit)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16),
+                          child: ExpansionTile(
+                            title: Text(cat.nom),
+                            children: [
+                              for (final ex in cat.exercices)
+                                ListTile(
+                                  title: Text(ex.nom),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(ex.nom));
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  // Tapis de sol (sans / avec poids)
+                  ExpansionTile(
+                    leading: const Icon(Icons.layers_rounded),
+                    title: const Text('Tapis de sol'),
+                    subtitle: Text(
+                        '${tapisSolSansPoids.length + tapisSolAvecPoids.length} exercices'),
+                    children: [
+                      for (final groupe in [
+                        ('Sans poids', tapisSolSansPoids),
+                        ('Avec poids', tapisSolAvecPoids),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16),
+                          child: ExpansionTile(
+                            title: Text(groupe.$1),
+                            children: [
+                              for (final e in groupe.$2)
+                                ListTile(
+                                  title: Text(e.nom),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(e.nom));
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Section simple du sélecteur d'exercice (liste directe).
+  Widget _sectionSimple(
+      BuildContext ctx, String titre, IconData icone, List<String> noms) {
+    return ExpansionTile(
+      leading: Icon(icone),
+      title: Text(titre),
+      subtitle: Text('${noms.length} exercices'),
+      children: [
+        for (final ex in noms)
+          ListTile(
+            title: Text(ex),
+            onTap: () {
+              Navigator.pop(ctx);
+              WidgetsBinding.instance.addPostFrameCallback((_) => _ajouterSet(ex));
+            },
+          ),
+      ],
     );
   }
 
@@ -1600,6 +1698,36 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
         }
       }
     }
+  }
+
+  /// Les échauffements sont prioritaires : démarre le premier non terminé
+  /// (de haut en bas) s'il n'y en a aucun en cours.
+  void _demarrerEchauffementSuivant() {
+    if (!mounted || _session.fin != null) return;
+    for (final e in _session.exercices) {
+      if (exerciceDeLEchauffement(e.nom) == null) continue;
+      final cle = '${e.nom}#1';
+      final c = _chronos[cle];
+      if (c == null) {
+        setState(() {
+          _chronos[cle] =
+              _ChronoSet(_dureeChronoEchauffement(e.nom))..demarrer();
+        });
+        _pauseAutresEchauffements(cle);
+        return;
+      }
+      if (!c.fini) return; // déjà démarré (en cours ou en pause) : on n'y touche pas
+    }
+  }
+
+  /// Vrai si une série de l'exercice a un minuteur en cours (surbrillance).
+  bool _exerciceEnCours(int i) {
+    final nom = _session.exercices[i].nom;
+    for (final s in _session.exercices[i].series) {
+      final c = _chronos['$nom#${s.numero}'];
+      if (c != null && c.demarre && !c.enPause && !c.fini) return true;
+    }
+    return false;
   }
 
   /// Enchaîne les échauffements : 10 s de transition entre chaque, puis
@@ -2132,6 +2260,15 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                 for (int i = 0; i < _session.exercices.length; i++)
                   if (exerciceDeLEchauffement(_session.exercices[i].nom) == null)
                     Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Rd.lg),
+                      side: BorderSide(
+                        color: _exerciceEnCours(i)
+                            ? Colors.deepOrange
+                            : couleurs.outlineVariant,
+                        width: _exerciceEnCours(i) ? 2 : 1,
+                      ),
+                    ),
                     child: ExpansionTile(
                       leading: IconButton(
                         icon: Icon(

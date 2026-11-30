@@ -16,6 +16,7 @@ import 'package:appli_muscu/fiches_crossfit_haltero.dart';
 import 'package:appli_muscu/fiches_crossfit_force.dart';
 import 'package:appli_muscu/fiches_crossfit_cond.dart';
 import 'package:appli_muscu/fiches_crossfit_core.dart';
+import 'package:appli_muscu/fiches_nouvelles_machines.dart';
 
 export 'package:appli_muscu/fiche_modele.dart';
 
@@ -37,4 +38,5 @@ final Map<String, FicheExercice> fiches = {
   ...fichesCrossfitForce,
   ...fichesCrossfitCond,
   ...fichesCrossfitCore,
+  ...fichesNouvellesMachines,
 };

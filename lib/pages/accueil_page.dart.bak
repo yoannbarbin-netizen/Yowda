@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/crossfit.dart';
 import '../data/session_hive.dart';
+import '../data/tapis_sol.dart';
 import '../data/wods.dart';
 import '../models/session.dart';
 import '../salle_page.dart';
@@ -14,6 +15,7 @@ import 'materiel_maison_page.dart';
 import 'recherche_page.dart';
 import 'sans_materiel_page.dart';
 import 'session_active_page.dart';
+import 'tapis_sol_page.dart';
 
 /// Accueil : séance du jour, statistiques et catégories.
 class AccueilPage extends StatefulWidget {
@@ -121,7 +123,7 @@ class AccueilPageState extends State<AccueilPage> {
                     CategoryCard(
                         icon: Icons.fitness_center_rounded,
                         label: 'Salle de sport',
-                        subtitle: '34 équipements',
+                        subtitle: '36 équipements',
                         color: cats.gym,
                         onTap: () => Navigator.push(
                             context,
@@ -164,6 +166,16 @@ class AccueilPageState extends State<AccueilPage> {
                             context,
                             MaterialPageRoute(
                                 builder: (_) => const CrossfitPage()))),
+                    CategoryCard(
+                        icon: Icons.layers_rounded,
+                        label: 'Tapis de sol',
+                        subtitle:
+                            '${tapisSolSansPoids.length + tapisSolAvecPoids.length} exercices · 2 modes',
+                        color: cats.sol,
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const TapisSolPage()))),
                   ],
                 ),
                 const SizedBox(height: Sp.xl),

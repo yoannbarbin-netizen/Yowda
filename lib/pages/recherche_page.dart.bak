@@ -5,6 +5,7 @@ import "../data/echauffement.dart";
 import "../data/etirements.dart";
 import "../data/materiel_maison.dart";
 import "../data/sans_materiel.dart";
+import "../data/tapis_sol.dart";
 import "../fiches.dart";
 import "../salle_page.dart";
 import "../theme/app_theme.dart";
@@ -63,6 +64,9 @@ List<_ResultatRecherche> _construireIndex() {
   }
   for (final e in exercicesMaison) {
     ajouter(e.nom, "Matériel maison", Icons.home_rounded, null);
+  }
+  for (final e in [...tapisSolSansPoids, ...tapisSolAvecPoids]) {
+    ajouter(e.nom, "Tapis de sol", Icons.layers_rounded, null);
   }
   for (final e in echauffement) {
     ajouter(e.nom, "Échauffement", Icons.local_fire_department_rounded, null);

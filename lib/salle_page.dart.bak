@@ -23,6 +23,8 @@ const Map<String, String> modeles3d = {
   'Rameur': 'assets/models/indoor_rowing_machine.glb',
   'Elliptique': 'assets/models/elliptical_cross_trainer.glb',
   'Stepper': 'assets/models/stair_stepper.glb',
+  'Climber Step Pro': 'assets/models/climber_step_pro.glb',
+  'Machine à crunch': 'assets/models/machine_crunch.glb',
   'Barre droite': 'assets/models/olympic_barbell_four_weight_plates.glb',
   'Haltères': 'assets/models/pair_of_professional_hex_dumbbells.glb',
   'Barre de traction': 'assets/models/professional_freestanding_pull_up_bar.glb',
@@ -93,6 +95,10 @@ const categoriesSalle = [
     Equipement('Abducteurs / adducteurs', 'Hanches, cuisses', [
       'Abduction assise',
       'Adduction assise',
+    ]),
+    Equipement('Machine à crunch', 'Abdominaux', [
+      'Crunch à la machine',
+      'Crunch oblique à la machine',
     ]),
   ]),
   CategorieSalle('Poulies', Icons.compare_arrows, [
@@ -201,6 +207,11 @@ const categoriesSalle = [
     Equipement('Stepper', 'Fessiers, cuisses', [
       'Montée continue',
       'Montée par intervalles',
+    ]),
+    Equipement('Climber Step Pro', 'Jambes, cardio', [
+      'Escalier continu',
+      'Intervalles d\'escalier',
+      'Double pas',
     ]),
   ]),
   CategorieSalle('Accessoires', Icons.sports_gymnastics, [

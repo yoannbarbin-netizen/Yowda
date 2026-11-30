@@ -48,7 +48,7 @@ class CategoryCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(label,
-                        style: t.textTheme.titleMedium,
+                        style: t.textTheme.titleSmall,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                     Text(subtitle,

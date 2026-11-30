@@ -4,6 +4,7 @@ import "echauffement.dart";
 import "etirements.dart";
 import "materiel_maison.dart";
 import "sans_materiel.dart";
+import "tapis_sol.dart";
 
 /// Recommandation d'échauffement pour un exercice : durée + consigne.
 /// Basée sur les standards professionnels : échauffement général court,
@@ -53,6 +54,9 @@ String? consigneSimple(String nom) {
     if (e.nom == nom) return '${e.consigne}\n\nConseil : ${e.conseil}';
   }
   for (final e in etirements) {
+    if (e.nom == nom) return '${e.consigne}\n\nConseil : ${e.conseil}';
+  }
+  for (final e in [...tapisSolSansPoids, ...tapisSolAvecPoids]) {
     if (e.nom == nom) return '${e.consigne}\n\nConseil : ${e.conseil}';
   }
   for (final e in exercicesMaison) {
