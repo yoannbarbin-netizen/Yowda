@@ -1720,14 +1720,21 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     }
   }
 
-  /// Vrai si une série de l'exercice a un minuteur en cours (surbrillance).
-  bool _exerciceEnCours(int i) {
-    final nom = _session.exercices[i].nom;
-    for (final s in _session.exercices[i].series) {
-      final c = _chronos['$nom#${s.numero}'];
-      if (c != null && c.demarre && !c.enPause && !c.fini) return true;
+  /// L'élément « en cours » de la séance (UNE seule surbrillance) :
+  /// le premier échauffement non terminé, sinon le premier exercice non barré
+  /// dans l'ordre d'ajout.
+  int? _indexCourant() {
+    for (var i = 0; i < _session.exercices.length; i++) {
+      final nom = _session.exercices[i].nom;
+      if (exerciceDeLEchauffement(nom) == null) continue;
+      final c = _chronos['$nom#1'];
+      if (c == null || !c.fini) return i;
     }
-    return false;
+    for (var i = 0; i < _session.exercices.length; i++) {
+      if (exerciceDeLEchauffement(_session.exercices[i].nom) != null) continue;
+      if (!_session.exercices[i].fait) return i;
+    }
+    return null;
   }
 
   /// Enchaîne les échauffements : 10 s de transition entre chaque, puis
@@ -2029,8 +2036,15 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
     final c = cle == null
         ? null
         : (_chronos[cle] ?? _ChronoSet(set!.duree.inSeconds));
+    final actif = _indexCourant() == i;
     return Card(
-      color: t.colorScheme.primaryContainer,
+      color: actif ? t.colorScheme.primaryContainer : null,
+      shape: actif
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Rd.lg),
+              side: const BorderSide(color: Colors.deepOrange, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(Sp.md),
         child: Column(
@@ -2263,10 +2277,10 @@ class _SessionActivePageState extends State<SessionActivePage> with WidgetsBindi
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Rd.lg),
                       side: BorderSide(
-                        color: _exerciceEnCours(i)
+                        color: _indexCourant() == i
                             ? Colors.deepOrange
                             : couleurs.outlineVariant,
-                        width: _exerciceEnCours(i) ? 2 : 1,
+                        width: _indexCourant() == i ? 2 : 1,
                       ),
                     ),
                     child: ExpansionTile(
